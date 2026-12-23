@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest, take_quality, stabilize, framing
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False, broll_plan=None):
     width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -49,7 +49,20 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
             stage("selective_color",lambda:masks.selective(graded,selected))
             graded=selected
             report["pending"].remove("selective color")
-        layers=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
+        layers=[]
+        if broll_plan:
+            def load_broll():
+                items=json.loads(Path(broll_plan).read_text(encoding="utf-8"))
+                result=[]
+                for item in items:
+                    start,end,offset=float(item["start"]),float(item["end"]),float(item.get("source_start",0))
+                    path=Path(item["path"]).resolve()
+                    if not 0<=start<end<=plan["duration"] or not 0<=offset or offset+end-start>media.inspect(path)["duration"]+.03:
+                        raise ValueError("Invalid B-roll timing")
+                    result.append({"path":str(path),"start":start,"end":end,"source_start":offset,"kind":"broll"})
+                return result
+            layers=stage("broll",load_broll)
+        layers+=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
             layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions",full_resolution=final_4k))
         frame_plan=stage("framing",lambda:framing.analyze(graded)) if auto_frame else None
@@ -78,6 +91,7 @@ if __name__=="__main__":
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
+    p.add_argument("--broll-plan")
     p.add_argument("--auto-frame",action="store_true")
     p.add_argument("--analyze-takes",action="store_true")
     p.add_argument("--stabilize-takes",action="store_true")
