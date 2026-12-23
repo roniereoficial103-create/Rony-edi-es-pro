@@ -21,9 +21,9 @@ jobs:
           sudo apt-get install -y ffmpeg
           ffprobe -version
       - run: ffprobe -v error -show_streams out/test.mov
-      - name: Test compositor
+      - name: Test editing pipeline
         working-directory: .
-        run: python3 -m unittest discover -s tests -p 'test_compositor.py' -v
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - uses: actions/upload-artifact@v4
         with:
           name: motion-test
