@@ -2,13 +2,13 @@
 import argparse
 import json
 from pathlib import Path
-from . import references, visual, speech, director, assembly, motions, compositor, media
+from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality
 
-def edit(source, workspace, reference_dir=None, instructions=""):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True):
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
     report={"status":"running","stages":[],"review_required":True,
-            "pending":["selective color","animated captions","sound design","visual quality review"]}
+            "pending":["selective color","visual quality review"]}
     def save():
         (work/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     def stage(name, fn):
@@ -31,13 +31,20 @@ def edit(source, workspace, reference_dir=None, instructions=""):
         (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf-8")
         edited=work/"edited.mp4"
         stage("assembly",lambda:assembly.assemble(source,transcript["cuts"],edited))
+        graded=work/"graded.mp4"
+        stage("color",lambda:color.grade(edited,graded,lut=lut))
         layers=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
+        if enable_captions:
+            layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions"))
+        composed=work/"composed.mp4"
         preview=work/"preview.mp4"
-        stage("composition",lambda:compositor.compose(edited,layers,preview,width=720,height=1280))
-        info=stage("technical_check",lambda:media.inspect(preview))
+        stage("composition",lambda:compositor.compose(graded,layers,composed,width=720,height=1280))
+        stage("sound",lambda:sound.mix(composed,preview,music=music,effect=effect,cues=[m["start"] for m in plan["motions"]]))
+        audit=stage("quality",lambda:quality.audit(preview,plan["duration"],720,1280))
+        info=audit["media"]
         if (info["width"],info["height"])!=(720,1280) or not info["audio"] or abs(info["duration"]-plan["duration"])>0.2:
             raise ValueError("Preview failed technical checks")
-        report.update(status="partial_preview",preview=str(preview),media=info)
+        report.update(status="awaiting_visual_review",preview=str(preview),media=info)
     except Exception as exc:
         report.update(status="failed",error=str(exc))
         raise
@@ -51,4 +58,8 @@ if __name__=="__main__":
     p.add_argument("workspace")
     p.add_argument("--reference-dir")
     p.add_argument("--instructions",default="")
+    p.add_argument("--lut")
+    p.add_argument("--music")
+    p.add_argument("--effect")
+    p.add_argument("--no-captions",dest="enable_captions",action="store_false")
     print(json.dumps(edit(**vars(p.parse_args())),ensure_ascii=False,indent=2))
