@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False):
+    width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
     report={"status":"running","stages":[],"review_required":True,
@@ -40,14 +41,14 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
             report["pending"].remove("selective color")
         layers=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
-            layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions"))
+            layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions",full_resolution=final_4k))
         composed=work/"composed.mp4"
-        preview=work/"preview.mp4"
-        stage("composition",lambda:compositor.compose(graded,layers,composed,width=720,height=1280))
+        preview=work/("master_4k_review.mp4" if final_4k else "preview.mp4")
+        stage("composition",lambda:compositor.compose(graded,layers,composed,width=width,height=height))
         stage("sound",lambda:sound.mix(composed,preview,music=music,effect=effect,cues=[m["start"] for m in plan["motions"]]))
-        audit=stage("quality",lambda:quality.audit(preview,plan["duration"],720,1280))
+        audit=stage("quality",lambda:quality.audit(preview,plan["duration"],width,height))
         info=audit["media"]
-        if (info["width"],info["height"])!=(720,1280) or not info["audio"] or abs(info["duration"]-plan["duration"])>0.2:
+        if (info["width"],info["height"])!=(width,height) or not info["audio"] or abs(info["duration"]-plan["duration"])>0.2:
             raise ValueError("Preview failed technical checks")
         report.update(status="awaiting_visual_review",preview=str(preview),media=info)
     except Exception as exc:
@@ -64,6 +65,7 @@ if __name__=="__main__":
     p.add_argument("--reference-dir")
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
+    p.add_argument("--final-4k",action="store_true")
     p.add_argument("--lut")
     p.add_argument("--music")
     p.add_argument("--effect")
