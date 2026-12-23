@@ -1,0 +1,22 @@
+name: Motion validation
+on: [push, workflow_dispatch]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: remotion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npx remotion render src/index.tsx Motion out/test.mov --image-format=png --pixel-format=yuva444p10le --codec=prores --prores-profile=4444 --scale=0.25 --concurrency=2
+      - run: ffprobe -v error -show_streams out/test.mov
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motion-test
+          path: remotion/out/test.mov
