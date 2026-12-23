@@ -142,3 +142,26 @@ def timeline(key:str):
         if not p.is_file(): raise HTTPException(409,"Timeline not ready")
         result[name]=json.loads(p.read_text(encoding="utf-8"))
     return result
+
+@app.get("/jobs/{key}/timeline")
+def timeline(key:str):
+    folder=job_path(key)
+    def read(name,default):
+        p=folder/name
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else default
+    plan=read("plan.json",{})
+    transcript=read("transcript.json",{})
+    if not plan: raise HTTPException(409,"Timeline not ready")
+    cursor=0
+    video=[]
+    for cut in transcript.get("cuts",[]):
+        length=cut["end"]-cut["start"]
+        video.append({"start":cursor,"end":cursor+length,"label":"Take","source_start":cut["start"]})
+        cursor+=length
+    return {"duration":plan["duration"],"tracks":{
+        "video":video,
+        "audio":[{"start":0,"end":plan["duration"],"label":"Voz original"}],
+        "motions":plan.get("motions",[]),
+        "broll":read("broll_plan.json",[]),
+        "captions":transcript.get("edited_words",[])
+    }}
