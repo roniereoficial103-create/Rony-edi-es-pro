@@ -2,9 +2,9 @@
 import argparse
 import json
 from pathlib import Path
-from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality
+from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False):
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
     report={"status":"running","stages":[],"review_required":True,
@@ -33,6 +33,11 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
         stage("assembly",lambda:assembly.assemble(source,transcript["cuts"],edited))
         graded=work/"graded.mp4"
         stage("color",lambda:color.grade(edited,graded,lut=lut))
+        if selective_color:
+            selected=work/"selective.mp4"
+            stage("selective_color",lambda:masks.selective(graded,selected))
+            graded=selected
+            report["pending"].remove("selective color")
         layers=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
             layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions"))
@@ -58,6 +63,7 @@ if __name__=="__main__":
     p.add_argument("workspace")
     p.add_argument("--reference-dir")
     p.add_argument("--instructions",default="")
+    p.add_argument("--selective-color",action="store_true")
     p.add_argument("--lut")
     p.add_argument("--music")
     p.add_argument("--effect")
