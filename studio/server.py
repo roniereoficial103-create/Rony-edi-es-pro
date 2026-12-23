@@ -2,9 +2,10 @@
 import json
 import sys
 import uuid
+import shutil
 import subprocess
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -12,6 +13,28 @@ ROOT=Path(__file__).resolve().parents[1]
 JOBS=ROOT/"studio_jobs"
 JOBS.mkdir(exist_ok=True)
 app=FastAPI()
+UPLOADS=ROOT/"studio_uploads"
+UPLOADS.mkdir(exist_ok=True)
+
+@app.post("/uploads")
+def upload(file:UploadFile=File(...)):
+    suffix=Path(file.filename or "").suffix.lower()
+    if suffix not in {".mp4",".mov",".mkv",".webm"}: raise HTTPException(400,"Unsupported video")
+    path=UPLOADS/(uuid.uuid4().hex+suffix)
+    size=0
+    try:
+        with path.open("xb") as out:
+            while chunk:=file.file.read(1024*1024):
+                size+=len(chunk)
+                if size>2*1024**3: raise HTTPException(413,"Video exceeds 2 GiB")
+                out.write(chunk)
+        from engine.media import inspect
+        inspect(path)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return {"source":str(path)}
+
 class EditRequest(BaseModel):
     source: str
     reference_dir: str
@@ -47,5 +70,16 @@ def status(key:str):
 @app.get("/jobs/{key}/preview")
 def preview(key:str):
     p=job_path(key)/"preview.mp4"
-    if not p.is_file() or status(key).get("status")!="awaiting_visual_review": raise HTTPException(404)
+    if not p.is_file() or status(key).get("status") not in {"awaiting_visual_review","approved"}: raise HTTPException(404)
     return FileResponse(p,media_type="video/mp4")
+
+@app.post("/jobs/{key}/approve")
+def approve(key:str):
+    p=job_path(key)/"report.json"
+    report=status(key)
+    if report.get("status")!="awaiting_visual_review": raise HTTPException(409,"Preview not ready")
+    report["status"]="approved"
+    tmp=p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    tmp.replace(p)
+    return {"status":"approved"}
