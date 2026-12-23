@@ -3,7 +3,7 @@ import math
 import subprocess
 from pathlib import Path
 
-def compose(source, layers, destination, width=2160, height=3840):
+def compose(source, layers, destination, width=2160, height=3840, framing=None):
     source=Path(source).resolve()
     destination=Path(destination).resolve()
     if source==destination or destination.exists():
@@ -11,7 +11,12 @@ def compose(source, layers, destination, width=2160, height=3840):
     if width<=0 or height<=0 or width%2 or height%2:
         raise ValueError("Invalid output dimensions")
     args=["ffmpeg","-nostdin","-v","error","-xerror","-y","-i",str(source)]
-    filters=[f"[0:v]fps=30,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,setpts=PTS-STARTPTS[v0]"]
+    crop=""
+    if framing and framing.get("mode")=="crop":
+        x,w,h=(int(framing[k]) for k in ("x","width","height"))
+        if x<0 or min(w,h)<2: raise ValueError("Invalid crop")
+        crop=f"crop={w}:{h}:{x}:0,"
+    filters=[f"[0:v]fps=30,{crop}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,setpts=PTS-STARTPTS[v0]"]
     for i,layer in enumerate(layers,1):
         start,end=float(layer["start"]),float(layer["end"])
         if not (math.isfinite(start) and math.isfinite(end) and 0<=start<end):
