@@ -2,9 +2,9 @@
 import argparse
 import json
 from pathlib import Path
-from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks
+from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2):
     width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -27,6 +27,8 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
         if not paths:
             raise ValueError("No reference videos")
         refs=stage("reference_analysis",lambda:[visual.analyze(p) for p in paths])
+        if extra_takes:
+            source=stage("take_transitions",lambda:take_ingest.prepare([source,*extra_takes],work/"takes",style=transition_style,seconds=transition_seconds,width=width,height=height))
         transcript=stage("speech",lambda:speech.analyze(source))
         plan=stage("direction",lambda:director.direct(transcript,refs,instructions))
         (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -66,6 +68,9 @@ if __name__=="__main__":
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
+    p.add_argument("--extra-takes",nargs="+")
+    p.add_argument("--transition-style",default="fade")
+    p.add_argument("--transition-seconds",type=float,default=.2)
     p.add_argument("--lut")
     p.add_argument("--music")
     p.add_argument("--effect")
