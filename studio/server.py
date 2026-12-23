@@ -48,11 +48,15 @@ def index():
 
 @app.post("/jobs")
 def create(req:EditRequest):
+    return launch(req)
+
+def launch(req,locked_job=None):
     if not Path(req.source).is_file() or not Path(req.reference_dir).is_dir():
         raise HTTPException(400,"Invalid local source or reference folder")
     key=uuid.uuid4().hex
     (JOBS/(key+".request.json")).write_text(req.model_dump_json(),encoding="utf-8")
     args=[sys.executable,"-m","engine.pipeline",str(Path(req.source).resolve()),str(JOBS/key),"--reference-dir",str(Path(req.reference_dir).resolve()),"--instructions",req.instructions]
+    if locked_job: args+=["--locked-job",str(locked_job)]
     if req.final_4k: args+=["--final-4k"]
     if req.broll_dir: args+=["--broll-dir",str(Path(req.broll_dir).resolve())]
     with (JOBS/(key+".log")).open("w") as log:
@@ -115,10 +119,22 @@ def export(key:str):
     if not original.is_file(): raise HTTPException(404)
     req=EditRequest.model_validate_json(original.read_text(encoding="utf-8"))
     req.final_4k=True
-    return create(req)
+    folder=job_path(key)
+    if not all((folder/name).is_file() for name in ("transcript.json","plan.json","broll_plan.json")): raise HTTPException(409,"Approved timeline unavailable; regenerate preview")
+    return launch(req,locked_job=folder)
 
 @app.get("/jobs/{key}/download")
 def download(key:str):
     p=job_path(key)/"master_4k_review.mp4"
     if status(key).get("status")!="approved" or not p.is_file(): raise HTTPException(409,"Approve 4K master first")
     return FileResponse(p,media_type="video/mp4",filename="Rony-4K.mp4")
+
+@app.get("/jobs/{key}/timeline")
+def timeline(key:str):
+    folder=job_path(key)
+    result={}
+    for name in ("plan","transcript","broll_plan"):
+        p=folder/(name+".json")
+        if not p.is_file(): raise HTTPException(409,"Timeline not ready")
+        result[name]=json.loads(p.read_text(encoding="utf-8"))
+    return result
