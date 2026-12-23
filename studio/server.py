@@ -40,6 +40,7 @@ class EditRequest(BaseModel):
     reference_dir: str
     instructions: str=""
     broll_dir: str|None=None
+    final_4k: bool=False
 
 @app.get("/")
 def index():
@@ -52,6 +53,7 @@ def create(req:EditRequest):
     key=uuid.uuid4().hex
     (JOBS/(key+".request.json")).write_text(req.model_dump_json(),encoding="utf-8")
     args=[sys.executable,"-m","engine.pipeline",str(Path(req.source).resolve()),str(JOBS/key),"--reference-dir",str(Path(req.reference_dir).resolve()),"--instructions",req.instructions]
+    if req.final_4k: args+=["--final-4k"]
     if req.broll_dir: args+=["--broll-dir",str(Path(req.broll_dir).resolve())]
     with (JOBS/(key+".log")).open("w") as log:
         subprocess.Popen(args,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
@@ -70,7 +72,9 @@ def status(key:str):
 
 @app.get("/jobs/{key}/preview")
 def preview(key:str):
-    p=job_path(key)/"preview.mp4"
+    folder=job_path(key)
+    p=folder/"preview.mp4"
+    if not p.exists(): p=folder/"master_4k_review.mp4"
     if not p.is_file() or status(key).get("status") not in {"awaiting_visual_review","approved"}: raise HTTPException(404)
     return FileResponse(p,media_type="video/mp4")
 
@@ -102,3 +106,19 @@ def revise(key:str,req:RevisionRequest):
     result=create(previous)
     (JOBS/(result["id"]+".parent")).write_text(key)
     return result
+
+@app.post("/jobs/{key}/export")
+def export(key:str):
+    job_path(key)
+    if status(key).get("status")!="approved": raise HTTPException(409,"Approve preview first")
+    original=JOBS/(key+".request.json")
+    if not original.is_file(): raise HTTPException(404)
+    req=EditRequest.model_validate_json(original.read_text(encoding="utf-8"))
+    req.final_4k=True
+    return create(req)
+
+@app.get("/jobs/{key}/download")
+def download(key:str):
+    p=job_path(key)/"master_4k_review.mp4"
+    if status(key).get("status")!="approved" or not p.is_file(): raise HTTPException(409,"Approve 4K master first")
+    return FileResponse(p,media_type="video/mp4",filename="Rony-4K.mp4")
