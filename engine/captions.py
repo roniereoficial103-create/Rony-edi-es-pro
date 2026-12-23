@@ -2,7 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 
-def render(words,duration,destination):
+def render(words,duration,destination, full_resolution=False):
     root=Path(__file__).resolve().parents[1]/"remotion"
     destination=Path(destination).resolve()
     destination.mkdir(parents=True,exist_ok=True)
@@ -18,5 +18,5 @@ def render(words,duration,destination):
     props=destination/"props.json"
     props.write_text(json.dumps({"groups":groups,"seconds":duration},ensure_ascii=False),encoding="utf-8")
     output=destination/"captions.mov"
-    subprocess.run([str(root/"node_modules/.bin/remotion"),"render","src/index.tsx","Captions",str(output),"--props="+str(props),"--image-format=png","--pixel-format=yuva444p10le","--codec=prores","--prores-profile=4444","--scale=0.3333333333","--concurrency=2"],cwd=root,check=True)
+    subprocess.run([str(root/"node_modules/.bin/remotion"),"render","src/index.tsx","Captions",str(output),"--props="+str(props),"--image-format=png","--pixel-format=yuva444p10le","--codec=prores","--prores-profile=4444","--scale=1" if full_resolution else "--scale=0.3333333333","--concurrency=2"],cwd=root,check=True)
     return [{"path":str(output),"start":0,"end":duration}]
