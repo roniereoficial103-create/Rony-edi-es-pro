@@ -2,11 +2,16 @@ import React from 'react';
 import '@fontsource/jost/500.css';
 import '@fontsource/bodoni-moda/700-italic.css';
 import {AbsoluteFill, Composition, registerRoot, interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
-type Props={headline:string;accent:string;seconds:number;mode:'overlay'|'fullscreen'};
-const Motion:React.FC<Props>=({headline,accent,mode})=>{
+type Props={style?:'editorial'|'depth'|'orbit';headline:string;accent:string;seconds:number;mode:'overlay'|'fullscreen'};
+const Motion:React.FC<Props>=({headline,accent,mode,style='editorial'})=>{
  const f=useCurrentFrame(); const {fps,durationInFrames}=useVideoConfig();
  const enter=spring({frame:f,fps,config:{damping:20,stiffness:110}});
  const exit=interpolate(f,[durationInFrames-12,durationInFrames-1],[1,0],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+ if(style!=='editorial') return <AbsoluteFill style={{background:mode==='fullscreen'?'#101214':undefined,justifyContent:'center',alignItems:'center',perspective:1800,opacity:exit}}>
+ <div style={{position:'relative',width:1500,height:1100,transformStyle:'preserve-3d',transform:'rotateY('+((1-enter)*-28+Math.sin(f/fps)*4)+'deg) rotateX(8deg)'}}>
+ {style==='depth'?[0,1,2].map(i=><div key={i} style={{position:'absolute',inset:100,border:'4px solid '+accent,borderRadius:70,background:'#15191d',transform:'translate3d('+((i-1)*120*enter)+'px,'+((i-1)*80*enter)+'px,'+(i*95)+'px)',opacity:Math.min(1,enter),boxShadow:'0 30px 80px #0005'}}/>):[0,1,2].map(i=><div key={i} style={{position:'absolute',inset:80+i*85,border:'5px solid '+accent,borderRadius:'50%',transform:'rotateX('+(35+i*25)+'deg) rotateZ('+(f*.7+i*45)+'deg)',opacity:.55*enter}}/>)}
+ <div style={{position:'absolute',inset:170,display:'flex',alignItems:'center',justifyContent:'center',textAlign:'center',transform:'translateZ(310px)',fontFamily:'Jost',fontSize:130,color:'white',overflowWrap:'anywhere',textShadow:'0 6px 25px black'}}>{headline}</div>
+ </div></AbsoluteFill>;
  return <AbsoluteFill style={{background:mode==='fullscreen'?'#101214':undefined,justifyContent:'center',padding:150,overflow:'hidden',perspective:1600,opacity:exit}}>
  <div style={{transform:'translateY('+((1-enter)*180)+'px) rotateX('+((1-enter)*22)+'deg)',opacity:Math.min(1,enter),fontFamily:'Arial, sans-serif',fontWeight:800,fontSize:176,lineHeight:1.04,color:'#fff',overflowWrap:'anywhere',textShadow:'0 8px 35px #0008'}}>
  <div style={{width:260*enter,height:18,background:accent,marginBottom:55}}/>{headline}</div>
