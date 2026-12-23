@@ -2,9 +2,9 @@
 import argparse
 import json
 from pathlib import Path
-from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest, take_quality, stabilize
+from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest, take_quality, stabilize, framing
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False):
     width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -52,9 +52,11 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
         layers=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
             layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions",full_resolution=final_4k))
+        frame_plan=stage("framing",lambda:framing.analyze(graded)) if auto_frame else None
+        report["framing"]=frame_plan
         composed=work/"composed.mp4"
         preview=work/("master_4k_review.mp4" if final_4k else "preview.mp4")
-        stage("composition",lambda:compositor.compose(graded,layers,composed,width=width,height=height))
+        stage("composition",lambda:compositor.compose(graded,layers,composed,width=width,height=height,framing=frame_plan))
         stage("sound",lambda:sound.mix(composed,preview,music=music,effect=effect,cues=[m["start"] for m in plan["motions"]]))
         audit=stage("quality",lambda:quality.audit(preview,plan["duration"],width,height))
         info=audit["media"]
@@ -76,6 +78,7 @@ if __name__=="__main__":
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
+    p.add_argument("--auto-frame",action="store_true")
     p.add_argument("--analyze-takes",action="store_true")
     p.add_argument("--stabilize-takes",action="store_true")
     p.add_argument("--extra-takes",nargs="+")
