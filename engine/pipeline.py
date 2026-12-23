@@ -111,6 +111,7 @@ if __name__=="__main__":
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
     p.add_argument("--locked-job")
+    p.add_argument("--replay-dir")
     p.add_argument("--visual-review",action="store_true")
     p.add_argument("--broll-dir")
     p.add_argument("--broll-plan")
