@@ -15,6 +15,12 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run check
       - run: npx remotion render src/index.tsx Motion out/test.mov --image-format=png --pixel-format=yuva444p10le --codec=prores --prores-profile=4444 --scale=0.25 --concurrency=2
+      - name: Render new motion styles
+        run: |
+          for style in phone cards cinematic; do
+            printf '{"headline":"Teste editorial","accent":"#B7F43A","seconds":2,"mode":"overlay","style":"%s"}' "$style" > props.json
+            npx remotion render src/index.tsx Motion "out/$style.mov" --props=props.json --image-format=png --pixel-format=yuva444p10le --codec=prores --prores-profile=4444 --scale=0.25 --concurrency=2
+          done
       - name: Install FFmpeg
         run: |
           sudo apt-get update
@@ -27,4 +33,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: motion-test
-          path: remotion/out/test.mov
+          path: remotion/out/*.mov
