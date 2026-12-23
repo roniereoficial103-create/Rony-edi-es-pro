@@ -50,6 +50,9 @@ def index():
 def create(req:EditRequest):
     return launch(req)
 
+def launch(req:EditRequest, locked=None):
+    return launch(req)
+
 def launch(req,locked_job=None):
     if not Path(req.source).is_file() or not Path(req.reference_dir).is_dir():
         raise HTTPException(400,"Invalid local source or reference folder")
@@ -57,6 +60,7 @@ def launch(req,locked_job=None):
     (JOBS/(key+".request.json")).write_text(req.model_dump_json(),encoding="utf-8")
     args=[sys.executable,"-m","engine.pipeline",str(Path(req.source).resolve()),str(JOBS/key),"--reference-dir",str(Path(req.reference_dir).resolve()),"--instructions",req.instructions]
     if locked_job: args+=["--locked-job",str(locked_job)]
+    if locked: args+=["--locked-project",str(locked)]
     if req.final_4k: args+=["--final-4k"]
     if req.broll_dir: args+=["--broll-dir",str(Path(req.broll_dir).resolve())]
     with (JOBS/(key+".log")).open("w") as log:
