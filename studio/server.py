@@ -41,6 +41,9 @@ class EditRequest(BaseModel):
     instructions: str=""
     broll_dir: str|None=None
     final_4k: bool=False
+    enable_motions: bool=True
+    enable_broll: bool=True
+    enable_captions: bool=True
 
 @app.get("/")
 def index():
@@ -61,6 +64,9 @@ def launch(req,locked_job=None):
     args=[sys.executable,"-m","engine.pipeline",str(Path(req.source).resolve()),str(JOBS/key),"--reference-dir",str(Path(req.reference_dir).resolve()),"--instructions",req.instructions]
     if locked_job: args+=["--locked-job",str(locked_job)]
     if locked: args+=["--locked-project",str(locked)]
+    if not req.enable_motions: args+=["--no-motions"]
+    if not req.enable_broll: args+=["--no-broll"]
+    if not req.enable_captions: args+=["--no-captions"]
     if req.final_4k: args+=["--final-4k"]
     if req.broll_dir: args+=["--broll-dir",str(Path(req.broll_dir).resolve())]
     with (JOBS/(key+".log")).open("w") as log:
@@ -165,3 +171,20 @@ def timeline(key:str):
         "broll":read("broll_plan.json",[]),
         "captions":transcript.get("edited_words",[])
     }}
+
+class LayerRequest(BaseModel):
+    motions:bool=True
+    broll:bool=True
+    captions:bool=True
+
+@app.post("/jobs/{key}/layers")
+def layers(key:str, settings:LayerRequest):
+    folder=job_path(key)
+    if status(key).get("status") not in {"approved","awaiting_visual_review"}: raise HTTPException(409)
+    original=JOBS/(key+".request.json")
+    if not original.is_file() or not (folder/"transcript.json").is_file(): raise HTTPException(409)
+    req=EditRequest.model_validate_json(original.read_text(encoding="utf-8"))
+    req.enable_motions=settings.motions
+    req.enable_broll=settings.broll
+    req.enable_captions=settings.captions
+    return launch(req,locked=folder)
