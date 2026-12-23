@@ -22,7 +22,12 @@ def compose(source, layers, destination, width=2160, height=3840, framing=None):
         if not (math.isfinite(start) and math.isfinite(end) and 0<=start<end):
             raise ValueError("Invalid layer interval")
         args+=["-i",str(Path(layer["path"]).resolve())]
-        filters.append(f"[{i}:v]fps=30,scale={width}:{height},format=yuva444p,trim=duration={end-start:.6f},setpts=PTS-STARTPTS+{start:.6f}/TB[m{i}]")
+        offset=float(layer.get("source_start",0))
+        if not math.isfinite(offset) or offset<0: raise ValueError("Invalid source offset")
+        scale=f"scale={width}:{height}"
+        if layer.get("kind")=="broll":
+            scale+=f":force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+        filters.append(f"[{i}:v]fps=30,{scale},format=yuva444p,trim=start={offset:.6f}:duration={end-start:.6f},setpts=PTS-STARTPTS+{start:.6f}/TB[m{i}]")
         filters.append(f"[v{i-1}][m{i}]overlay=eof_action=pass:repeatlast=0:enable='gte(t,{start:.6f})*lt(t,{end:.6f})'[v{i}]")
     destination.parent.mkdir(parents=True,exist_ok=True)
     tmp=destination.with_suffix(".partial.mp4")
