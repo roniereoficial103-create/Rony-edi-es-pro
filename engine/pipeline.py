@@ -78,7 +78,10 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
             layers=stage("broll",load_broll)
             (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
         (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
-        layers+=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
+        if not enable_broll:
+            layers=[]
+        if enable_motions:
+            layers+=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
             layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions",full_resolution=final_4k))
         frame_plan=stage("framing",lambda:framing.analyze(graded)) if auto_frame else None
@@ -113,6 +116,8 @@ if __name__=="__main__":
     p.add_argument("--final-4k",action="store_true")
     p.add_argument("--locked-job")
     p.add_argument("--replay-dir")
+    p.add_argument("--no-motions",dest="enable_motions",action="store_false")
+    p.add_argument("--no-broll",dest="enable_broll",action="store_false")
     p.add_argument("--locked-project")
     p.add_argument("--visual-review",action="store_true")
     p.add_argument("--broll-dir")
