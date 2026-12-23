@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest, take_quality, stabilize, framing, broll_ai
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False, broll_plan=None, broll_dir=None):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False, broll_plan=None, broll_dir=None, visual_review=False):
     width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -78,6 +78,10 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
         info=audit["media"]
         if (info["width"],info["height"])!=(width,height) or not info["audio"] or abs(info["duration"]-plan["duration"])>0.2:
             raise ValueError("Preview failed technical checks")
+        if visual_review:
+            review=stage("visual_review",lambda:visual.analyze(preview,purpose="review"))
+            (work/"visual_review.json").write_text(json.dumps(review,ensure_ascii=False,indent=2),encoding="utf-8")
+            report["visual_review"]=review
         report.update(status="awaiting_visual_review",preview=str(preview),media=info)
     except Exception as exc:
         report.update(status="failed",error=str(exc))
@@ -94,6 +98,7 @@ if __name__=="__main__":
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
+    p.add_argument("--visual-review",action="store_true")
     p.add_argument("--broll-dir")
     p.add_argument("--broll-plan")
     p.add_argument("--auto-frame",action="store_true")
