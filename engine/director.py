@@ -2,7 +2,7 @@
 import json
 import math
 import os
-import urllib.request
+from .local_ai import infer
 
 def direct(speech, references, instructions=""):
     duration=sum(c["end"]-c["start"] for c in speech["cuts"])
@@ -15,10 +15,7 @@ def direct(speech, references, instructions=""):
             "do not invent client facts or claim unobserved reference details. "
             "Do not cover important speech with unrelated visuals. No overlapping motion intervals.")
     brief={"duration":duration,"words":speech["edited_words"],"references":references,"instructions":instructions}
-    payload={"model":os.environ["RONY_AI_MODEL"],"messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(brief,ensure_ascii=False)}],"response_format":{"type":"json_object"}}
-    req=urllib.request.Request(os.environ.get("RONY_AI_URL","https://api.openai.com/v1/chat/completions"),data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+os.environ["RONY_AI_API_KEY"],"Content-Type":"application/json"},method="POST")
-    with urllib.request.urlopen(req,timeout=180) as response:
-        result=json.loads(json.load(response)["choices"][0]["message"]["content"])
+    result=infer([{"role":"system","content":system},{"role":"user","content":json.dumps(brief,ensure_ascii=False)}])
     if not isinstance(result,dict) or not isinstance(result.get("motions"),list):
         raise ValueError("Invalid editorial plan")
     previous=0
