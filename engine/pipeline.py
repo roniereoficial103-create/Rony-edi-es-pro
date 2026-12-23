@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from . import references, visual, speech, director, assembly, motions, compositor, media, color, sound, captions, quality, masks, take_ingest, take_quality, stabilize, framing, broll_ai
 
-def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False, broll_plan=None, broll_dir=None, visual_review=False):
+def edit(source, workspace, reference_dir=None, instructions="", lut=None, music=None, effect=None, enable_captions=True, selective_color=False, final_4k=False, extra_takes=None, transition_style='fade', transition_seconds=.2, analyze_takes=False, stabilize_takes=False, auto_frame=False, broll_plan=None, broll_dir=None, visual_review=False, locked_job=None):
     width,height=(2160,3840) if final_4k else (720,1280)
     work=Path(workspace).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -37,8 +37,15 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
         source=sources[0]
         if extra_takes:
             source=stage("take_transitions",lambda:take_ingest.prepare(sources,work/"takes",style=transition_style,seconds=transition_seconds,width=width,height=height))
-        transcript=stage("speech",lambda:speech.analyze(source))
-        plan=stage("direction",lambda:director.direct(transcript,refs,instructions))
+        if locked_job:
+            locked=Path(locked_job)
+            transcript=json.loads((locked/"transcript.json").read_text(encoding="utf-8"))
+            plan=json.loads((locked/"plan.json").read_text(encoding="utf-8"))
+            report["locked_job"]=str(locked)
+        else:
+            transcript=stage("speech",lambda:speech.analyze(source))
+            plan=stage("direction",lambda:director.direct(transcript,refs,instructions))
+        (work/"transcript.json").write_text(json.dumps(transcript,ensure_ascii=False,indent=2),encoding="utf-8")
         (work/"plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf-8")
         edited=work/"edited.mp4"
         stage("assembly",lambda:assembly.assemble(source,transcript["cuts"],edited))
@@ -50,6 +57,10 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
             graded=selected
             report["pending"].remove("selective color")
         layers=[]
+        if locked_job:
+            saved=Path(locked_job)/"broll_plan.json"
+            broll_plan=str(saved) if saved.exists() else None
+            broll_dir=None
         if broll_dir and not broll_plan:
             layers=stage("broll_ai",lambda:broll_ai.plan(broll_dir,transcript["edited_words"],plan["duration"]))
             (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -65,6 +76,7 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
                     result.append({"path":str(path),"start":start,"end":end,"source_start":offset,"kind":"broll"})
                 return result
             layers=stage("broll",load_broll)
+        (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
         layers+=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
             layers+=stage("captions",lambda:captions.render(transcript["edited_words"],plan["duration"],work/"captions",full_resolution=final_4k))
@@ -98,6 +110,7 @@ if __name__=="__main__":
     p.add_argument("--instructions",default="")
     p.add_argument("--selective-color",action="store_true")
     p.add_argument("--final-4k",action="store_true")
+    p.add_argument("--locked-job")
     p.add_argument("--visual-review",action="store_true")
     p.add_argument("--broll-dir")
     p.add_argument("--broll-plan")
