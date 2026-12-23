@@ -50,6 +50,7 @@ def create(req:EditRequest):
     if not Path(req.source).is_file() or not Path(req.reference_dir).is_dir():
         raise HTTPException(400,"Invalid local source or reference folder")
     key=uuid.uuid4().hex
+    (JOBS/(key+".request.json")).write_text(req.model_dump_json(),encoding="utf-8")
     args=[sys.executable,"-m","engine.pipeline",str(Path(req.source).resolve()),str(JOBS/key),"--reference-dir",str(Path(req.reference_dir).resolve()),"--instructions",req.instructions]
     if req.broll_dir: args+=["--broll-dir",str(Path(req.broll_dir).resolve())]
     with (JOBS/(key+".log")).open("w") as log:
@@ -83,3 +84,21 @@ def approve(key:str):
     tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2))
     tmp.replace(p)
     return {"status":"approved"}
+
+class RevisionRequest(BaseModel):
+    instructions:str
+
+@app.post("/jobs/{key}/revise")
+def revise(key:str,req:RevisionRequest):
+    job_path(key)
+    if status(key).get("status") not in {"awaiting_visual_review","approved","failed"}:
+        raise HTTPException(409,"Wait for current job")
+    original=JOBS/(key+".request.json")
+    if not original.is_file(): raise HTTPException(404,"Original project inputs unavailable")
+    command=req.instructions.strip()
+    if not command or len(command)>4000: raise HTTPException(400,"Invalid revision command")
+    previous=EditRequest.model_validate_json(original.read_text(encoding="utf-8"))
+    previous.instructions+="\nRevision: "+command
+    result=create(previous)
+    (JOBS/(result["id"]+".parent")).write_text(key)
+    return result
