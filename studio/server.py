@@ -53,10 +53,7 @@ def index():
 def create(req:EditRequest):
     return launch(req)
 
-def launch(req:EditRequest, locked=None):
-    return launch(req)
-
-def launch(req,locked_job=None):
+def launch(req: EditRequest, locked_job=None, locked=None):
     if not Path(req.source).is_file() or not Path(req.reference_dir).is_dir():
         raise HTTPException(400,"Invalid local source or reference folder")
     key=uuid.uuid4().hex
@@ -138,16 +135,6 @@ def download(key:str):
     p=job_path(key)/"master_4k_review.mp4"
     if status(key).get("status")!="approved" or not p.is_file(): raise HTTPException(409,"Approve 4K master first")
     return FileResponse(p,media_type="video/mp4",filename="Rony-4K.mp4")
-
-@app.get("/jobs/{key}/timeline")
-def timeline(key:str):
-    folder=job_path(key)
-    result={}
-    for name in ("plan","transcript","broll_plan"):
-        p=folder/(name+".json")
-        if not p.is_file(): raise HTTPException(409,"Timeline not ready")
-        result[name]=json.loads(p.read_text(encoding="utf-8"))
-    return result
 
 @app.get("/jobs/{key}/timeline")
 def timeline(key:str):
