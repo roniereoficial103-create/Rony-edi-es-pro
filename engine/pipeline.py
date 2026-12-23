@@ -26,7 +26,7 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
             paths=[Path(x["path"]) for x in stage("reference_sync",lambda:references.sync(work/"references"))]
         if not paths:
             raise ValueError("No reference videos")
-        refs=stage("reference_analysis",lambda:[visual.analyze(p) for p in paths])
+        refs=[] if locked_project else stage("reference_analysis",lambda:[visual.analyze(p) for p in paths])
         sources=[source,*(extra_takes or [])]
         if analyze_takes:
             report["take_quality"]=stage("take_quality",lambda:take_quality.rank(sources))
@@ -76,6 +76,7 @@ def edit(source, workspace, reference_dir=None, instructions="", lut=None, music
                     result.append({"path":str(path),"start":start,"end":end,"source_start":offset,"kind":"broll"})
                 return result
             layers=stage("broll",load_broll)
+            (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
         (work/"broll_plan.json").write_text(json.dumps(layers,ensure_ascii=False,indent=2),encoding="utf-8")
         layers+=stage("motion",lambda:motions.render_layers(plan,work/"motions"))
         if enable_captions:
@@ -112,6 +113,7 @@ if __name__=="__main__":
     p.add_argument("--final-4k",action="store_true")
     p.add_argument("--locked-job")
     p.add_argument("--replay-dir")
+    p.add_argument("--locked-project")
     p.add_argument("--visual-review",action="store_true")
     p.add_argument("--broll-dir")
     p.add_argument("--broll-plan")
