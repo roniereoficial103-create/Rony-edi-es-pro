@@ -24,7 +24,7 @@ def render_layers(plan, destination, accent="#B7F43A", mode="overlay"):
         if not isinstance(headline,str) or not 0<len(headline)<=120:
             raise ValueError("Invalid headline")
         props=destination/f"motion-{i:03d}.json"
-        props.write_text(json.dumps({"headline":headline,"accent":accent,"seconds":end-start,"mode":mode},ensure_ascii=False),encoding="utf-8")
+        props.write_text(json.dumps({"headline":headline,"accent":accent,"seconds":end-start,"mode":mode,"style":motion.get("style","editorial") if motion.get("style") in {"editorial","depth","orbit"} else "editorial"},ensure_ascii=False),encoding="utf-8")
         output=destination/f"motion-{i:03d}.mov"
         if output.exists():
             raise FileExistsError(output)
